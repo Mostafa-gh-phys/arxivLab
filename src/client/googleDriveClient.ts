@@ -26,7 +26,23 @@ async function driveJsonFetch<T>(url: string, accessToken: string, init?: Reques
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Google Drive API HTTP ${res.status}: ${text.slice(0, 180) || res.statusText}`);
+    let apiMessage = '';
+    try {
+      const parsed = JSON.parse(text) as { error?: { message?: string } };
+      apiMessage = parsed?.error?.message || '';
+    } catch {
+      apiMessage = '';
+    }
+    if (res.status === 403) {
+      throw new Error(
+        apiMessage
+          ? `Google Drive access denied (403): ${apiMessage}. Ensure Google Drive API is enabled for the project and Drive permission was granted.`
+          : 'Google Drive API access denied (403). Enable Google Drive API in Google Cloud Console and re-authorize Drive permission.'
+      );
+    }
+    throw new Error(
+      `Google Drive API HTTP ${res.status}: ${(apiMessage || text).slice(0, 200) || res.statusText}`
+    );
   }
   if (res.status === 204) {
     return {} as T;

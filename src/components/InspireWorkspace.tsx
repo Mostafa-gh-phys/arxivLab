@@ -607,7 +607,9 @@ export function InspireWorkspace({
               <option value={10}>10</option>
               <option value={15}>15</option>
               <option value={25}>25</option>
-              <option value={40}>40</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+              <option value={250}>250 (Max)</option>
             </select>
           </div>
 

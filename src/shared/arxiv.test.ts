@@ -114,3 +114,15 @@ test('buildSafePdfDownloadFilename generates clean deterministic PDF filenames',
   );
   assert.equal(buildSafePdfDownloadFilename('2401.12345'), '2401.12345.pdf');
 });
+
+test('buildArxivQueryUrl supports extended 250 limit and 0 (Show all -> 250 API cap)', () => {
+  const url250 = new URL(
+    buildArxivQueryUrl({ query: 'holography', field: 'all', maxResults: 250 })
+  );
+  assert.equal(url250.searchParams.get('max_results'), '250');
+
+  const urlAll = new URL(
+    buildArxivQueryUrl({ query: 'holography', field: 'all', maxResults: 0 })
+  );
+  assert.equal(urlAll.searchParams.get('max_results'), '250');
+});

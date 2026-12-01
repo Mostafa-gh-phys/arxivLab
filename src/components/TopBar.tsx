@@ -36,63 +36,83 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.08] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <div className="mx-auto flex h-13 max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-6 sm:px-6">
+      <div className="mx-auto grid h-13 max-w-[1440px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 md:flex md:items-center md:justify-between md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-6">
+        {/* Left: Icon-only Logo + Navigation Tabs */}
+        <div className="flex min-w-0 items-center gap-3 lg:gap-4">
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              onSelectTab('search');
+            }}
+            aria-label="arXivLab home"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <AppLogo size={26} className="shrink-0 sm:h-[28px] sm:w-[28px]" />
+          </a>
+
+          <nav
+            aria-label="Primary workspace navigation"
+            className="hidden min-w-0 items-center gap-3 md:flex lg:gap-3.5 2xl:gap-4"
+          >
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative shrink-0 py-3.5 text-[12.5px] lg:text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                    isActive
+                      ? 'text-blue-600'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>
+                    {item.id === 'mcp' ? (
+                      <>
+                        MCP<span className="hidden xl:inline"> Mode</span>
+                      </>
+                    ) : item.id === 'inspire' ? (
+                      <>
+                        INSPIRE<span className="hidden xl:inline">-HEP</span>
+                      </>
+                    ) : item.id === 'cloud' ? (
+                      <>
+                        Cloud<span className="hidden xl:inline"> Sync</span>
+                      </>
+                    ) : (
+                      item.label
+                    )}
+                    {item.id === 'library' ? <span> ({savedCount})</span> : null}
+                  </span>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-blue-600"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Middle: Centered arXivLab Title */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             onSelectTab('search');
           }}
-          className="inline-flex shrink-0 items-center gap-2 text-base font-semibold tracking-tight text-slate-900 whitespace-nowrap sm:text-[17px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          className="justify-self-center shrink-0 text-base font-semibold tracking-tight text-slate-900 whitespace-nowrap sm:text-[17px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
-          <AppLogo size={24} className="shrink-0 sm:h-[26px] sm:w-[26px]" />
-          <span>arXivLab</span>
+          arXivLab
         </a>
 
-        <nav
-          aria-label="Primary workspace navigation"
-          className="hidden min-w-0 items-center gap-5 md:flex"
-        >
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`relative shrink-0 py-3.5 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                  isActive
-                    ? 'text-blue-600'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>
-                  {item.id === 'mcp' ? (
-                    <>
-                      MCP<span className="hidden lg:inline"> Mode</span>
-                    </>
-                  ) : item.id === 'inspire' ? (
-                    <>
-                      INSPIRE<span className="hidden lg:inline">-HEP</span>
-                    </>
-                  ) : (
-                    item.label
-                  )}
-                  {item.id === 'library' ? <span> ({savedCount})</span> : null}
-                </span>
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-blue-600"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Right: Install & Add by ID */}
+        <div className="flex shrink-0 items-center justify-end gap-2">
           <PWAInstallButton compact />
           <button
             type="button"

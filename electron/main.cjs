@@ -79,6 +79,30 @@ async function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      const isGoogleAuthPopup =
+        host === 'accounts.google.com' ||
+        host === 'apis.google.com' ||
+        host.endsWith('.firebaseapp.com') ||
+        host.endsWith('.web.app');
+      if (isGoogleAuthPopup) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            width: 520,
+            height: 680,
+            autoHideMenuBar: true,
+            webPreferences: {
+              contextIsolation: true,
+              nodeIntegration: false,
+            },
+          },
+        };
+      }
+    } catch {
+      // Fallback to external browser
+    }
     shell.openExternal(url);
     return { action: 'deny' };
   });

@@ -78,6 +78,7 @@ function PdfPageCanvas({
   const [inView, setInView] = useState(pageNumber <= 3);
   const [rendered, setRendered] = useState(false);
   const [pageRatio, setPageRatio] = useState(1.294); // Letter aspect ratio default
+  const [pageDims, setPageDims] = useState<{ width: number; height: number } | null>(null);
   const [dragBox, setDragBox] = useState<{
     startX: number;
     startY: number;
@@ -128,14 +129,18 @@ function PdfPageCanvas({
         const viewport = page.getViewport({ scale: cssScale });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+        const cssWidth = Math.floor(viewport.width);
+        const cssHeight = Math.floor(viewport.height);
+        setPageDims({ width: cssWidth, height: cssHeight });
+
         const canvas = canvasRef.current;
         const textLayerEl = textLayerRef.current;
         if (!canvas || !textLayerEl) return;
 
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.width = Math.floor(cssWidth * dpr);
+        canvas.height = Math.floor(cssHeight * dpr);
+        canvas.style.width = `${cssWidth}px`;
+        canvas.style.height = `${cssHeight}px`;
 
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
@@ -151,10 +156,10 @@ function PdfPageCanvas({
         if (cancelled) return;
 
         textLayerEl.innerHTML = '';
-        textLayerEl.style.width = `${Math.floor(viewport.width)}px`;
-        textLayerEl.style.height = `${Math.floor(viewport.height)}px`;
         textLayerEl.style.setProperty('--scale-factor', String(viewport.scale));
         textLayerEl.style.setProperty('--total-scale-factor', String(viewport.scale));
+        textLayerEl.style.setProperty('--scale-round-x', '1px');
+        textLayerEl.style.setProperty('--scale-round-y', '1px');
 
         textLayerInstance = new pdfjsLib.TextLayer({
           textContentSource: page.streamTextContent(),
@@ -162,9 +167,12 @@ function PdfPageCanvas({
           viewport,
         });
         await textLayerInstance.render();
-        if (!cancelled) {
-          setRendered(true);
-        }
+        if (cancelled) return;
+
+        // Keep textLayer bounding box pinned 1:1 to canvas pixels
+        textLayerEl.style.width = `${cssWidth}px`;
+        textLayerEl.style.height = `${cssHeight}px`;
+        setRendered(true);
       } catch {
         // Page render cancelled or aborted cleanly
       }
@@ -224,8 +232,8 @@ function PdfPageCanvas({
     }
   };
 
-  const targetW = Math.floor(Math.max(240, baseWidth * zoom));
-  const estimatedH = Math.floor(targetW * pageRatio);
+  const targetW = pageDims?.width ?? Math.floor(Math.max(240, baseWidth * zoom));
+  const targetH = pageDims?.height ?? Math.floor(targetW * pageRatio);
 
   let liveBoxStyle: { left: number; top: number; width: number; height: number } | null = null;
   if (dragBox && containerRef.current) {
@@ -245,7 +253,7 @@ function PdfPageCanvas({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      style={{ width: `${targetW}px`, minHeight: `${estimatedH}px` }}
+      style={{ width: `${targetW}px`, height: `${targetH}px` }}
       className={`relative mx-auto overflow-hidden rounded-sm bg-white shadow-md ring-1 ring-black/10 ${
         toolMode === 'highlight_area' ? 'cursor-crosshair select-none' : ''
       }`}
@@ -273,9 +281,9 @@ function PdfPageCanvas({
                 width: `${r.width * 100}%`,
                 height: `${r.height * 100}%`,
               }}
-              className={`pointer-events-auto absolute rounded-[2px] mix-blend-multiply transition-shadow ${palette.overlayClass} ${
-                h.kind === 'area' ? 'border border-dashed' : ''
-              } ${isSelected ? 'ring-2 ring-slate-900 ring-offset-1' : 'hover:ring-1 hover:ring-slate-700'}`}
+              className={`pointer-events-auto absolute appearance-none border-0 outline-none focus:outline-none rounded-[2px] mix-blend-multiply transition-opacity ${
+                palette.overlayClass
+              } ${isSelected ? 'opacity-100 brightness-95' : 'opacity-90 hover:opacity-100'}`}
             />
           ));
         })}
@@ -288,7 +296,7 @@ function PdfPageCanvas({
               width: `${liveBoxStyle.width}px`,
               height: `${liveBoxStyle.height}px`,
             }}
-            className={`absolute rounded-xs border-2 border-dashed ${HIGHLIGHT_PALETTE[activeColor].overlayClass}`}
+            className={`absolute rounded-xs border border-dashed border-slate-500/60 ${HIGHLIGHT_PALETTE[activeColor].overlayClass}`}
           />
         )}
       </div>
@@ -456,13 +464,62 @@ export function PdfCanvasViewer({
       if (!pageEl.contains(range.commonAncestorContainer)) {
         return;
       }
-      const clientRects = Array.from(range.getClientRects()).map((r) => ({
-        left: r.left,
-        top: r.top,
-        width: r.width,
-        height: r.height,
-      }));
-      const pageBox = pageEl.getBoundingClientRect();
+
+      const measureEl = pageEl.querySelector<HTMLElement>('.axl-pdf-text-layer') || pageEl;
+      const pageBox = measureEl.getBoundingClientRect();
+
+      // Collect client rects strictly from intersecting Text nodes so container/wrapper rects never bloat highlights
+      const rawClientRects: Array<{ left: number; top: number; width: number; height: number }> = [];
+      const rootNode =
+        range.commonAncestorContainer.nodeType === Node.TEXT_NODE
+          ? range.commonAncestorContainer.parentNode || range.commonAncestorContainer
+          : range.commonAncestorContainer;
+
+      const textNodes: Text[] = [];
+      if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) {
+        textNodes.push(range.commonAncestorContainer as Text);
+      } else {
+        const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+        let current = walker.nextNode();
+        while (current) {
+          if (range.intersectsNode(current) && current.textContent?.trim()) {
+            textNodes.push(current as Text);
+          }
+          current = walker.nextNode();
+        }
+      }
+
+      for (const node of textNodes) {
+        const start = node === range.startContainer ? range.startOffset : 0;
+        const end = node === range.endContainer ? range.endOffset : node.length;
+        if (end <= start) continue;
+        const sub = document.createRange();
+        sub.setStart(node, start);
+        sub.setEnd(node, end);
+        for (const r of Array.from(sub.getClientRects())) {
+          if (r.width >= 1.5 && r.height >= 2 && r.height <= pageBox.height * 0.12) {
+            rawClientRects.push({
+              left: r.left,
+              top: r.top,
+              width: r.width,
+              height: r.height,
+            });
+          }
+        }
+      }
+
+      const clientRects =
+        rawClientRects.length > 0
+          ? rawClientRects
+          : Array.from(range.getClientRects())
+              .filter((r) => r.width >= 2 && r.height >= 2 && r.height <= pageBox.height * 0.12)
+              .map((r) => ({
+                left: r.left,
+                top: r.top,
+                width: r.width,
+                height: r.height,
+              }));
+
       const rects = normalizeClientRects(clientRects, {
         left: pageBox.left,
         top: pageBox.top,

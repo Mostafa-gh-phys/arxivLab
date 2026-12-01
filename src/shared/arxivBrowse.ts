@@ -33,7 +33,7 @@ export function buildArxivBrowseUrl(
 ): string {
   const cleanCat = normalizeArxivCategoryCode(category);
   const encodedCat = encodeURIComponent(cleanCat);
-  const safeShow = Math.min(250, Math.max(25, showCount));
+  const safeShow = Math.min(500, Math.max(25, showCount));
   if (mode === 'new') {
     return `https://arxiv.org/list/${encodedCat}/new`;
   }

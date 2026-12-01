@@ -215,7 +215,8 @@ export function buildInspireLiteratureUrl(params: InspireLiteratureParams): stri
   if (sortBy !== 'bestmatch') {
     url.searchParams.set('sort', sortBy);
   }
-  url.searchParams.set('size', String(Math.min(50, Math.max(1, params.size ?? 15))));
+  const requestedSize = params.size === 0 ? 250 : (params.size ?? 15);
+  url.searchParams.set('size', String(Math.min(250, Math.max(1, requestedSize))));
 
   return url.toString();
 }
@@ -238,7 +239,8 @@ export function buildInspireJobsUrl(params: InspireJobsParams): string {
   if (params.category?.trim()) {
     url.searchParams.set('field_of_interest', params.category.trim());
   }
-  url.searchParams.set('size', String(Math.min(50, Math.max(1, params.size ?? 15))));
+  const requestedSize = params.size === 0 ? 250 : (params.size ?? 15);
+  url.searchParams.set('size', String(Math.min(250, Math.max(1, requestedSize))));
   return url.toString();
 }
 

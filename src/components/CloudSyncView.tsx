@@ -17,7 +17,9 @@ import type { User } from 'firebase/auth';
 import {
   getDriveAccessToken,
   initDriveAuth,
+  isLocalOriginHost,
   signInWithGoogleDrive,
+  signInWithGoogleDriveRedirect,
   signOutGoogleDrive,
 } from '../client/googleDriveAuth';
 import {
@@ -94,16 +96,42 @@ export function CloudSyncView({ papers, onPapersUpdated }: CloudSyncViewProps) {
 
   const jsonImportInputRef = useRef<HTMLInputElement | null>(null);
 
+  const isLocalOrigin = isLocalOriginHost();
+
   useEffect(() => {
     const unsub = initDriveAuth(
       (user, token) => {
         setDriveUser(user);
-        setHasDriveToken(Boolean(token));
+        const hasTok = Boolean(token);
+        setHasDriveToken(hasTok);
+        if (token) {
+          setDriveNotice((prev) =>
+            prev?.type === 'ok'
+              ? prev
+              : {
+                  type: 'ok',
+                  text: `Connected to Google Drive as ${user.email || user.displayName || 'Google user'}.`,
+                }
+          );
+          setLoadingDriveFiles(true);
+          listDriveLibraryFiles(token)
+            .then((res) => setDriveFiles(res.files))
+            .catch((err: unknown) => {
+              setDriveNotice({
+                type: 'error',
+                text: `Connected as ${user.email || 'Google user'}, but could not list Drive files: ${(err as Error).message}`,
+              });
+            })
+            .finally(() => setLoadingDriveFiles(false));
+        }
       },
       () => {
         setDriveUser(null);
         setHasDriveToken(false);
         setDriveFiles([]);
+      },
+      (authError) => {
+        setDriveNotice({ type: 'error', text: authError });
       }
     );
 
@@ -119,7 +147,7 @@ export function CloudSyncView({ papers, onPapersUpdated }: CloudSyncViewProps) {
     return () => unsub();
   }, []);
 
-  const refreshDriveFiles = async (tokenOverride?: string) => {
+  const refreshDriveFiles = async (tokenOverride?: string, connectedUserEmail?: string | null) => {
     const token = tokenOverride || getDriveAccessToken();
     if (!token) {
       setHasDriveToken(false);
@@ -130,8 +158,14 @@ export function CloudSyncView({ papers, onPapersUpdated }: CloudSyncViewProps) {
       const res = await listDriveLibraryFiles(token);
       setDriveFiles(res.files);
     } catch (err: unknown) {
-      setDriveNotice({ type: 'error', text: (err as Error).message });
-      if ((err as Error).message.includes('expired')) {
+      const msg = (err as Error).message;
+      setDriveNotice({
+        type: 'error',
+        text: connectedUserEmail
+          ? `Connected as ${connectedUserEmail}, but Drive sync listing failed: ${msg}`
+          : msg,
+      });
+      if (msg.includes('expired')) {
         setHasDriveToken(false);
       }
     } finally {
@@ -150,13 +184,27 @@ export function CloudSyncView({ papers, onPapersUpdated }: CloudSyncViewProps) {
         type: 'ok',
         text: `Connected to Google Drive as ${user.email || user.displayName || 'Google user'}.`,
       });
-      await refreshDriveFiles(accessToken);
+      await refreshDriveFiles(accessToken, user.email || user.displayName);
     } catch (err: unknown) {
       setDriveNotice({
         type: 'error',
         text: (err as Error).message || 'Google sign-in cancelled or failed.',
       });
     } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleGoogleRedirectSignIn = async () => {
+    setSigningIn(true);
+    setDriveNotice(null);
+    try {
+      await signInWithGoogleDriveRedirect();
+    } catch (err: unknown) {
+      setDriveNotice({
+        type: 'error',
+        text: (err as Error).message || 'Google redirect sign-in failed.',
+      });
       setSigningIn(false);
     }
   };
@@ -421,7 +469,7 @@ export function CloudSyncView({ papers, onPapersUpdated }: CloudSyncViewProps) {
               </div>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {driveUser && hasDriveToken ? (
                 <button
                   type="button"
@@ -432,39 +480,59 @@ export function CloudSyncView({ papers, onPapersUpdated }: CloudSyncViewProps) {
                   <span>Sign Out</span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={signingIn}
-                  className="gsi-material-button inline-flex items-center gap-2.5 rounded-md border border-[#747775] bg-white px-4 py-2 text-xs font-medium text-[#1f1f1f] shadow-xs transition-colors hover:bg-[#f8f9fa] disabled:opacity-60"
-                >
-                  {signingIn ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-slate-600" aria-hidden="true" />
-                  ) : (
-                    <svg className="h-4 w-4" viewBox="0 0 48 48" aria-hidden="true">
-                      <path
-                        fill="#EA4335"
-                        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                      />
-                      <path
-                        fill="#4285F4"
-                        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                      />
-                    </svg>
-                  )}
-                  <span>Sign in with Google</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={signingIn}
+                    className="gsi-material-button inline-flex items-center gap-2.5 rounded-md border border-[#747775] bg-white px-4 py-2 text-xs font-medium text-[#1f1f1f] shadow-xs transition-colors hover:bg-[#f8f9fa] disabled:opacity-60"
+                  >
+                    {signingIn ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-slate-600" aria-hidden="true" />
+                    ) : (
+                      <svg className="h-4 w-4" viewBox="0 0 48 48" aria-hidden="true">
+                        <path
+                          fill="#EA4335"
+                          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                        />
+                        <path
+                          fill="#4285F4"
+                          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                        />
+                      </svg>
+                    )}
+                    <span>Sign in with Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGoogleRedirectSignIn}
+                    disabled={signingIn}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    <span>Redirect Sign-In</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
+
+          {!(driveUser && hasDriveToken) && isLocalOrigin && !driveNotice && (
+            <div className="border-b border-amber-100 bg-amber-50/70 px-5 py-2.5 text-[11px] text-amber-900">
+              Running on a local host ({typeof window !== 'undefined' ? window.location.origin : 'localhost'}). To authorize Google Drive here, ensure{' '}
+              <span className="font-mono font-medium">
+                {typeof window !== 'undefined' ? window.location.hostname : 'localhost'}
+              </span>{' '}
+              is listed under Firebase Authentication Authorized Domains, or use the hosted web app.
+            </div>
+          )}
 
           {driveUser && hasDriveToken && (
             <div className="space-y-4 px-5 py-4">

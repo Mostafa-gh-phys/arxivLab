@@ -25,6 +25,7 @@ export async function searchInspireLiterature(
   const queryUrl = buildInspireLiteratureUrl(params);
   const cfg = await readConfig();
   const dnsServers = getDnsServersForTarget(cfg.network, 'arxiv');
+  const isLarge = params.size === 0 || (params.size ?? 15) >= 100;
 
   const res = await dnsAwareRequest(queryUrl, {
     method: 'GET',
@@ -32,7 +33,7 @@ export async function searchInspireLiterature(
       'User-Agent': USER_AGENT,
       Accept: 'application/json',
     },
-    timeoutMs: 18000,
+    timeoutMs: isLarge ? 25000 : 18000,
     dnsServers,
   });
 
@@ -49,6 +50,7 @@ export async function searchInspireJobs(
   const queryUrl = buildInspireJobsUrl(params);
   const cfg = await readConfig();
   const dnsServers = getDnsServersForTarget(cfg.network, 'arxiv');
+  const isLarge = params.size === 0 || (params.size ?? 15) >= 100;
 
   const res = await dnsAwareRequest(queryUrl, {
     method: 'GET',
@@ -56,7 +58,7 @@ export async function searchInspireJobs(
       'User-Agent': USER_AGENT,
       Accept: 'application/json',
     },
-    timeoutMs: 18000,
+    timeoutMs: isLarge ? 25000 : 18000,
     dnsServers,
   });
 

@@ -39,6 +39,7 @@ export async function searchArxiv(params: ArxivSearchParams): Promise<ArxivSearc
   const queryUrl = buildArxivQueryUrl(params);
   const cfg = await readConfig();
   const dnsServers = getDnsServersForTarget(cfg.network, 'arxiv');
+  const isLargeQuery = params.maxResults === 0 || (params.maxResults ?? 15) >= 100;
 
   const res = await dnsAwareRequest(queryUrl, {
     method: 'GET',
@@ -46,7 +47,7 @@ export async function searchArxiv(params: ArxivSearchParams): Promise<ArxivSearc
       'User-Agent': USER_AGENT,
       Accept: 'application/atom+xml, application/xml, text/xml',
     },
-    timeoutMs: 15000,
+    timeoutMs: isLargeQuery ? 25000 : 15000,
     dnsServers,
   });
 
@@ -61,10 +62,15 @@ export async function browseArxiv(params: ArxivBrowseParams): Promise<ArxivSearc
   const category = normalizeArxivCategoryCode(params.category);
   const mode = params.mode || 'new';
   const section = params.section || 'all';
-  const maxResults = Math.min(100, Math.max(5, params.maxResults ?? 25));
+  const showAll = params.maxResults === 0;
+  const maxResults = showAll ? 500 : Math.min(250, Math.max(5, params.maxResults ?? 25));
   const filterText = (params.filterText || '').trim().toLowerCase();
 
-  const requestShow = filterText || section !== 'all' ? Math.max(100, maxResults) : maxResults;
+  const requestShow = showAll
+    ? 500
+    : filterText || section !== 'all'
+      ? Math.max(250, maxResults)
+      : maxResults;
   const queryUrl = buildArxivBrowseUrl(category, mode, requestShow);
 
   const cfg = await readConfig();
@@ -76,7 +82,7 @@ export async function browseArxiv(params: ArxivBrowseParams): Promise<ArxivSearc
       'User-Agent': USER_AGENT,
       Accept: 'text/html,application/xhtml+xml',
     },
-    timeoutMs: 18000,
+    timeoutMs: showAll || maxResults >= 100 ? 25000 : 18000,
     dnsServers,
   });
 
@@ -109,38 +115,46 @@ export async function browseArxiv(params: ArxivBrowseParams): Promise<ArxivSearc
     );
   }
 
-  let papers = filtered.slice(0, maxResults);
+  let papers = showAll && mode === 'new' ? filtered : filtered.slice(0, maxResults);
 
   // For /recent and /current listings (which omit abstracts inline), batch-enrich abstracts via Atom API
-  const missingAbstractIds = papers.filter((p) => !p.abstract).map((p) => p.id).slice(0, 40);
+  const missingAbstractIds = papers.filter((p) => !p.abstract).map((p) => p.id).slice(0, 100);
   if (missingAbstractIds.length > 0) {
-    try {
-      const apiUrl = `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(
-        missingAbstractIds.join(',')
-      )}&max_results=${missingAbstractIds.length}`;
-      const apiRes = await dnsAwareRequest(apiUrl, {
-        method: 'GET',
-        headers: {
-          'User-Agent': USER_AGENT,
-          Accept: 'application/atom+xml, application/xml, text/xml',
-        },
-        timeoutMs: 12000,
-        dnsServers,
-      });
-      if (apiRes.status >= 200 && apiRes.status < 300) {
-        const enriched = parseArxivAtomFeed(apiRes.text(), apiUrl);
-        const byId = new Map(enriched.papers.map((ep) => [ep.id, ep]));
-        papers = papers.map((p) => {
-          const match = byId.get(p.id);
-          if (!match) return p;
-          return {
-            ...match,
-            listingSection: p.listingSection,
-          };
+    const byId = new Map<string, ArxivPaper>();
+    for (let i = 0; i < missingAbstractIds.length; i += 50) {
+      const chunk = missingAbstractIds.slice(i, i + 50);
+      try {
+        const apiUrl = `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(
+          chunk.join(',')
+        )}&max_results=${chunk.length}`;
+        const apiRes = await dnsAwareRequest(apiUrl, {
+          method: 'GET',
+          headers: {
+            'User-Agent': USER_AGENT,
+            Accept: 'application/atom+xml, application/xml, text/xml',
+          },
+          timeoutMs: 12000,
+          dnsServers,
         });
+        if (apiRes.status >= 200 && apiRes.status < 300) {
+          const enriched = parseArxivAtomFeed(apiRes.text(), apiUrl);
+          for (const ep of enriched.papers) {
+            byId.set(ep.id, ep);
+          }
+        }
+      } catch {
+        // Keep parsed HTML entries cleanly even if enrichment fails
       }
-    } catch {
-      // Keep parsed HTML entries cleanly even if enrichment fails
+    }
+    if (byId.size > 0) {
+      papers = papers.map((p) => {
+        const match = byId.get(p.id);
+        if (!match) return p;
+        return {
+          ...match,
+          listingSection: p.listingSection,
+        };
+      });
     }
   }
 

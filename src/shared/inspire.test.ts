@@ -188,3 +188,18 @@ test('buildAuthorExternalUrls formats arXiv, INSPIRE, and Google Scholar links',
   assert.equal(urls.inspireUrl, 'https://inspirehep.net/authors/999108');
   assert.match(urls.googleScholarUrl, /scholar\.google\.com/);
 });
+
+test('buildInspireLiteratureUrl and buildInspireJobsUrl support size up to 250 and size=0', () => {
+  const lit250 = new URL(
+    buildInspireLiteratureUrl({ query: 'holography', field: 'all', size: 250 })
+  );
+  assert.equal(lit250.searchParams.get('size'), '250');
+
+  const litAll = new URL(
+    buildInspireLiteratureUrl({ query: 'holography', field: 'all', size: 0 })
+  );
+  assert.equal(litAll.searchParams.get('size'), '250');
+
+  const jobs250 = new URL(buildInspireJobsUrl({ query: '', size: 250 }));
+  assert.equal(jobs250.searchParams.get('size'), '250');
+});

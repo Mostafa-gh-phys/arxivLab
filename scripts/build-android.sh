@@ -66,6 +66,11 @@ fi
 
 npx cap sync android
 
+SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR" ]; then
+  echo "sdk.dir=${SDK_DIR}" > android/local.properties
+fi
+
 echo "[5/5] Building installable Android .apk..."
 mkdir -p release
 

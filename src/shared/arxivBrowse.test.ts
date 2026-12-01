@@ -12,6 +12,10 @@ test('buildArxivBrowseUrl builds /new, /recent, and /current URLs cleanly', () =
     buildArxivBrowseUrl('hep-th', 'current', 100),
     'https://arxiv.org/list/hep-th/current?skip=0&show=100'
   );
+  assert.equal(
+    buildArxivBrowseUrl('hep-th', 'recent', 500),
+    'https://arxiv.org/list/hep-th/recent?skip=0&show=500'
+  );
 });
 
 test('parseArxivBrowseHtml extracts mailing date, sections, titles, authors, categories, and abstracts', () => {

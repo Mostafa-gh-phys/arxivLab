@@ -169,7 +169,8 @@ export function buildArxivQueryUrl(params: ArxivSearchParams): string {
 
   url.searchParams.set('search_query', searchQuery);
   url.searchParams.set('start', String(Math.max(0, params.start ?? 0)));
-  url.searchParams.set('max_results', String(Math.min(50, Math.max(1, params.maxResults ?? 15))));
+  const requestedMax = params.maxResults === 0 ? 250 : (params.maxResults ?? 15);
+  url.searchParams.set('max_results', String(Math.min(250, Math.max(1, requestedMax))));
   url.searchParams.set('sortBy', params.sortBy || 'submittedDate');
   url.searchParams.set('sortOrder', params.sortOrder || 'descending');
 
