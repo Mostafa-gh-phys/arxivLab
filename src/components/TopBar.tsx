@@ -36,21 +36,9 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.08] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <div className="mx-auto grid h-13 max-w-[1440px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 md:flex md:items-center md:justify-between md:gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-6">
-        {/* Left: Icon-only Logo + Navigation Tabs */}
-        <div className="flex min-w-0 items-center gap-3 lg:gap-4">
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              onSelectTab('search');
-            }}
-            aria-label="arXivLab home"
-            className="inline-flex shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-          >
-            <AppLogo size={26} className="shrink-0 sm:h-[28px] sm:w-[28px]" />
-          </a>
-
+      <div className="mx-auto grid h-13 max-w-[1440px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 md:flex md:items-center md:justify-between md:gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-6">
+        {/* Left: Workspace Navigation Tabs */}
+        <div className="flex min-w-0 items-center">
           <nav
             aria-label="Primary workspace navigation"
             className="hidden min-w-0 items-center gap-3 md:flex lg:gap-3.5 2xl:gap-4"
@@ -99,16 +87,17 @@ export function TopBar({
           </nav>
         </div>
 
-        {/* Middle: Centered arXivLab Title */}
+        {/* Middle: Centered X Logo (no text) */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             onSelectTab('search');
           }}
-          className="justify-self-center shrink-0 text-base font-semibold tracking-tight text-slate-900 whitespace-nowrap sm:text-[17px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          aria-label="arXivLab home"
+          className="justify-self-center inline-flex shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
-          arXivLab
+          <AppLogo size={28} className="shrink-0 sm:h-[30px] sm:w-[30px]" />
         </a>
 
         {/* Right: Install & Add by ID */}
